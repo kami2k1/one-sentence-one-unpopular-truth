@@ -1,76 +1,80 @@
 #!/usr/bin/env python3
-"""One Sentence, One Unpopular Truth -- make.fun entry.
+"""Write our one unpopular truth to entry.txt.
 
-Writes one plain-text sentence, a single line stating a brutally honest,
-slightly unpopular truth about work that people quietly agree with, to
-<output>/entry.txt. The text is fixed: this program is the delivery
-mechanism for a line written by its author, not a generator.
+This is the entry program for make.fun's "One Sentence, One Unpopular
+Truth" bounty. It holds exactly one sentence -- a brutally honest,
+slightly unpopular truth about work -- and writes it, on its own, to
+``entry.txt`` inside the output folder the grader hands us. Nothing is
+generated, fetched or read from anywhere else: the sentence below is the
+whole entry, and this script is only the envelope that delivers it.
 
-Usage:
-    python3 main.py [--output <dir>]
+Run it with:
 
-The output directory defaults to $MAKEFUN_OUTPUT_DIR, else /output.
-The entry is written with no trailing newline, so the file holds exactly
-the one sentence: 1-200 characters, a single line, a single sentence.
+    python3 main.py
+
+or point it at another folder with ``--output <dir>``. The folder is
+``$MAKEFUN_OUTPUT_DIR`` when that is set, and ``/output`` otherwise.
+The file is written without a trailing newline, so it holds exactly the
+sentence and nothing after it.
 """
 
-import argparse
 import os
 import sys
 
-LINE = (
+SENTENCE = (
     'Nobody actually believes the "we\'re a family" line at work; '
     "they just repeat it until payday."
 )
-MAX_CHARS = 200
-MAX_WORDS = 30
+
+CHAR_LIMIT = 200
+WORD_LIMIT = 30
 
 
-def validate(text):
-    """Check the entry against the competition's gate and the judge's brief."""
-    problems = []
-    if not 1 <= len(text) <= MAX_CHARS:
-        problems.append(f"entry is {len(text)} chars, must be 1-{MAX_CHARS}")
-    if "\n" in text or "\r" in text:
-        problems.append("entry must be a single line")
-    if not text.strip():
-        problems.append("entry must not be blank")
-    if text != text.strip():
-        problems.append("entry must not start or end with whitespace")
-    if len(text.split()) > MAX_WORDS:
-        problems.append(
-            f"entry is {len(text.split())} words, judge brief caps at {MAX_WORDS}"
+def faults(sentence):
+    """List every way this sentence would fail the competition's gate."""
+    found = []
+    if len(sentence) < 1 or len(sentence) > CHAR_LIMIT:
+        found.append(
+            "length is %d characters, the gate allows 1 to %d"
+            % (len(sentence), CHAR_LIMIT)
         )
-    # One sentence: exactly one sentence-terminating mark, at the very end.
-    terminators = sum(text.count(c) for c in ".!?")
-    if terminators != 1 or text[-1] not in ".!?":
-        problems.append("entry must be exactly one sentence")
-    return problems
+    if sentence != sentence.strip():
+        found.append("the sentence starts or ends with whitespace")
+    if not sentence.strip():
+        found.append("the sentence is blank")
+    if "\n" in sentence or "\r" in sentence:
+        found.append("the sentence spans more than one line")
+    words = sentence.split()
+    if len(words) > WORD_LIMIT:
+        found.append("the sentence runs to %d words" % len(words))
+    closers = sum(sentence.count(mark) for mark in ".!?")
+    if closers != 1:
+        found.append("the sentence must end with exactly one closing mark")
+    elif sentence[-1] not in ".!?":
+        found.append("the closing mark must sit at the very end")
+    return found
+
+
+def pick_output_folder(argv):
+    """Decide where entry.txt goes: --output, the env var, or /output."""
+    if len(argv) >= 3 and argv[1] == "--output":
+        return argv[2]
+    if len(argv) != 1:
+        raise SystemExit("usage: python3 main.py [--output <dir>]")
+    return os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(
-        description="Write the unpopular-truth line to entry.txt."
-    )
-    parser.add_argument(
-        "--output",
-        default=os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"),
-        help="Directory to write entry.txt into "
-        "(default: $MAKEFUN_OUTPUT_DIR or /output)",
-    )
-    args = parser.parse_args(argv)
-
-    text = LINE
-    problems = validate(text)
-    if problems:
-        raise SystemExit("invalid entry: " + "; ".join(problems))
-
-    os.makedirs(args.output, exist_ok=True)
-    path = os.path.join(args.output, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
-    print(f"wrote {path}: {len(text)} chars, {len(text.split())} words")
-    print(text)
+    folder = pick_output_folder(list(sys.argv if argv is None else argv))
+    bad = faults(SENTENCE)
+    if bad:
+        raise SystemExit("entry fails the gate: " + "; ".join(bad))
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, "entry.txt")
+    with open(target, "w", encoding="utf-8", newline="") as handle:
+        handle.write(SENTENCE)
+    print("wrote %s (%d chars, %d words)" % (target, len(SENTENCE), len(SENTENCE.split())))
+    print(SENTENCE)
     return 0
 
 
